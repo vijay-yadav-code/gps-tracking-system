@@ -228,16 +228,16 @@ All seeded demo accounts use password: `password123`
 | Role | Email | Password | Driver Code | Initial Booking | Initial Status |
 |---|---|---|---|---|---|
 | Dispatcher | `dispatcher@test.com` | `password123` | — | — | — |
-| Driver 1 | `driver1@test.com` | `password123` | `DRIVER-001` | `BOOKING-001` (`active`), `BOOKING-000` (`completed`) | `on_trip` |
-| Driver 2 | `driver2@test.com` | `password123` | `DRIVER-002` | `BOOKING-002` (`assigned`) | `available` |
-| Driver 3 | `driver3@test.com` | `password123` | `DRIVER-003` | — | `offline` |
+| Driver 1 | `driver1@test.com` | `password123` | `DRIVER-001` | `BOOKING-001` (`active`), `BOOKING-000` (`completed`) | `offline` (becomes `on_trip` on login) |
+| Driver 2 | `driver2@test.com` | `password123` | `DRIVER-002` | `BOOKING-002` (`assigned`) | `offline` (becomes `available` on login) |
+| Driver 3 | `driver3@test.com` | `password123` | `DRIVER-003` | — | `offline` (becomes `available` on login) |
 
 ---
 
 ## How to Demo
 
 1. Open **`http://localhost:3000/login`** in **Window 1** and sign in as `dispatcher@test.com` / `password123`. You will land on `/dashboard` with a green `Connected` Socket.IO badge and `DRIVER-001` visible in London.
-2. Open **`http://localhost:3000/login`** in a **second visible window or tab** (`sessionStorage` is tab-scoped, so multiple accounts run side-by-side in the same browser) and sign in as `driver1@test.com` / `password123` (`/driver`).
+2. Click **New Tab Login ↗** in the header (or open **`http://localhost:3000/login`** in a second visible window/tab — `sessionStorage` is tab-scoped, so multiple accounts run side-by-side in the same browser without interfering; even if a duplicated tab calls Logout, the active driver's next GPS ping automatically restores its live status) and sign in as `driver1@test.com` / `password123` (`/driver`).
 3. **Simulate moving GPS coordinates on desktop (Chrome / Edge DevTools):**
    - Press `F12` on the Driver tab → open the **Sensors** panel (`Ctrl+Shift+P` → type `Show Sensors`).
    - Under **Location**, select a preset (e.g. `London`) or enter custom coordinates (e.g. `51.5123`, `-0.1195`) and click **Start Tracking**.

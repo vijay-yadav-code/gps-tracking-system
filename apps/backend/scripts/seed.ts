@@ -48,13 +48,13 @@ async function seed() {
         email: 'driver1@test.com',
         name: 'Driver One',
         code: 'DRIVER-001',
-        status: 'on_trip',
+        status: 'offline',
       },
       {
         email: 'driver2@test.com',
         name: 'Driver Two',
         code: 'DRIVER-002',
-        status: 'available',
+        status: 'offline',
       },
       {
         email: 'driver3@test.com',

@@ -1,6 +1,7 @@
 import { pool, withTransaction } from '../../db/pool';
 import {
   emitDriverLocation,
+  emitDriverStatus,
   type BookingStatus,
   type DriverStatus,
 } from '../../realtime/events';
@@ -15,6 +16,7 @@ import type {
 interface DriverLookupRow {
   id: string;
   driver_code: string;
+  status: DriverStatus;
 }
 
 interface BookingLookupRow {
@@ -22,6 +24,7 @@ interface BookingLookupRow {
   booking_code: string;
   driver_id: string | null;
   status: BookingStatus;
+  started_at: Date | string | null;
 }
 
 interface LatestLocationRow {
@@ -115,7 +118,7 @@ export async function ingestLocation(
   }
 
   const driverRes = await pool.query<DriverLookupRow>(
-    `SELECT id, driver_code
+    `SELECT id, driver_code, status
      FROM drivers
      WHERE driver_code = $1
      LIMIT 1`,
@@ -132,7 +135,7 @@ export async function ingestLocation(
   }
 
   const bookingRes = await pool.query<BookingLookupRow>(
-    `SELECT id, booking_code, driver_id, status
+    `SELECT id, booking_code, driver_id, status, started_at
      FROM bookings
      WHERE booking_code = $1
      LIMIT 1`,
@@ -207,9 +210,24 @@ export async function ingestLocation(
       ]
     );
 
+    let restoredStatus: DriverStatus | null = null;
+    if (historyRes.rows.length > 0 && driverRow.status === 'offline') {
+      const targetStatus: DriverStatus =
+        bookingRow.status === 'active' ? 'on_trip' : 'available';
+      const statusRes = await client.query<{ status: DriverStatus }>(
+        `UPDATE drivers
+         SET status = $2, updated_at = now()
+         WHERE id = $1 AND status = 'offline'
+         RETURNING status`,
+        [driverRow.id, targetStatus]
+      );
+      restoredStatus = statusRes.rows[0]?.status ?? null;
+    }
+
     return {
       insertedRow: historyRes.rows[0] ?? null,
       appliedToLatest: latestRes.rows.length > 0,
+      restoredStatus,
     };
   });
 
@@ -221,6 +239,20 @@ export async function ingestLocation(
         reason: 'duplicate',
       },
     };
+  }
+
+  if (txResult.restoredStatus) {
+    emitDriverStatus({
+      driverId: driverRow.id,
+      driverCode: driverRow.driver_code,
+      status: txResult.restoredStatus,
+      bookingId: bookingRow.id,
+      bookingCode: bookingRow.booking_code,
+      bookingStatus: bookingRow.status,
+      startedAt: bookingRow.started_at
+        ? new Date(bookingRow.started_at).toISOString()
+        : null,
+    });
   }
 
   if (txResult.appliedToLatest) {

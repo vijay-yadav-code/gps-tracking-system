@@ -74,6 +74,14 @@ function DashboardPageContent() {
 
         <div className="flex items-center gap-3">
           <ConnectionStatus />
+          <a
+            href="/login"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="rounded-lg border border-slate-300 bg-white px-3.5 py-1.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
+          >
+            New Tab Login ↗
+          </a>
           <button
             type="button"
             onClick={handleLogout}
