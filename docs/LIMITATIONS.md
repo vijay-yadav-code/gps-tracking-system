@@ -26,6 +26,7 @@ The backend is already **mobile-ready** with no server-side changes required:
 
 ## 2. Other Prototype Limitations
 
+- **No driver/booking creation or assignment endpoints/UI:** User registration, driver onboarding, booking creation, and booking-to-driver assignment are intentionally out of scope for this prototype. Accounts, drivers, and bookings are pre-seeded via `apps/backend/scripts/seed.ts` (`npm run seed`) so the prototype focuses strictly on live GPS tracking, dispatch monitoring, trip `start`/`complete`, and route history.
 - **No Redis cache:** `latest_driver_locations` is read directly from PostgreSQL. At 1,000+ active drivers, adding a Redis hash/cache for latest coordinates offloads dashboard reads.
 - **Single backend instance:** Socket.IO uses the default in-memory adapter; horizontal scaling across multiple API nodes requires `@socket.io/redis-adapter`.
 - **Skipped bonus features:** Geofencing, ETA calculation, smooth marker animation along roads, and push notifications are intentionally out of scope.

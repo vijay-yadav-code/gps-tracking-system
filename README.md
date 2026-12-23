@@ -2,6 +2,10 @@
 
 A full-stack prototype for chauffeur fleet GPS tracking and live dispatch monitoring. Drivers stream geolocation updates over an idempotent REST API while dispatchers track live vehicle movement, driver availability, and historical routes in real time via Socket.IO and Leaflet.
 
+> **Prototype Scope & Focus:**
+> - **Implemented & focused on:** Real-time GPS ingestion, deduplication & out-of-order handling, `O(1)` latest location updates, live Socket.IO dispatch map, driver trip lifecycle (`start` / `complete`), offline retry queue & recovery, route history visualization, JWT/RBAC security, and automated/load testing.
+> - **Pre-seeded / Not included in this prototype:** There are **no APIs or UI screens for user/driver registration, booking creation, or assigning bookings to drivers**. Demo accounts, drivers, and bookings are pre-populated via `npm run seed` so evaluation stays focused on the core GPS tracking and live dispatch workflow. See **[docs/LIMITATIONS.md](docs/LIMITATIONS.md)** for full details.
+
 ---
 
 ## Demo
@@ -309,6 +313,7 @@ See **[docs/LIMITATIONS.md](docs/LIMITATIONS.md)** for prototype trade-offs, bro
 
 ## Future Improvements
 
+- Admin / dispatcher CRUD APIs and UI for driver onboarding, booking creation, and booking assignment
 - Redis cache for `latest_driver_locations` and `@socket.io/redis-adapter` for multi-instance Socket.IO horizontal scaling
 - PostgreSQL monthly declarative partitioning on `driver_locations` + read replica for history queries
 - Native mobile driver client (React Native / Expo) with background location tracking and persistent SQLite offline queue
