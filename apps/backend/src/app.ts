@@ -3,6 +3,7 @@ import express, { type Request, type Response } from 'express';
 import { env } from './config/env';
 import { errorHandler, notFoundHandler } from './middlewares/errorHandler';
 import { requestLogger } from './middlewares/requestLogger';
+import authRoutes from './modules/auth/auth.routes';
 
 export function createApp() {
   const app = express();
@@ -19,6 +20,8 @@ export function createApp() {
   app.get('/api/v1/health', (_req: Request, res: Response) => {
     res.status(200).json({ ok: true });
   });
+
+  app.use('/api/v1/auth', authRoutes);
 
   app.use(notFoundHandler);
   app.use(errorHandler);
