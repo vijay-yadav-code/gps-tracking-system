@@ -3,13 +3,13 @@
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
+import ConnectionStatus from '@/components/ConnectionStatus';
 import DriverDetailPanel from '@/components/DriverDetailPanel';
 import DriverList, { type StatusFilter } from '@/components/DriverList';
 import ProtectedRoute from '@/components/ProtectedRoute';
-import { ApiError, apiFetch } from '@/lib/api';
+import { useLiveDrivers } from '@/hooks/useLiveDrivers';
 import { clearAuth } from '@/lib/auth';
 import { disconnectSocket } from '@/lib/socket';
-import type { LiveDriver, LiveDriversResponse } from '@/lib/types';
 
 const Map = dynamic(() => import('@/components/Map'), {
   ssr: false,
@@ -22,42 +22,26 @@ const Map = dynamic(() => import('@/components/Map'), {
 
 function DashboardPageContent() {
   const router = useRouter();
-  const [driversMap, setDriversMap] = useState<Record<string, LiveDriver>>({});
   const [selectedDriverId, setSelectedDriverId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
-  const fetchDrivers = useCallback(async () => {
-    setError(null);
-    try {
-      const res = await apiFetch<LiveDriversResponse>('/dispatch/live-drivers');
-      const nextMap: Record<string, LiveDriver> = {};
-      for (const d of res.drivers) {
-        nextMap[d.driverId] = d;
-      }
-      setDriversMap(nextMap);
-      setSelectedDriverId((prev) => prev ?? res.drivers[0]?.driverId ?? null);
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 401) {
-        disconnectSocket();
-        clearAuth();
-        router.replace('/login');
-        return;
-      }
-      setError(
-        err instanceof Error ? err.message : 'Failed to load live drivers'
-      );
-    } finally {
-      setLoading(false);
-    }
+  const handleUnauthorized = useCallback(() => {
+    disconnectSocket();
+    clearAuth();
+    router.replace('/login');
   }, [router]);
 
+  const { driversMap, drivers, loading, error, refetch } = useLiveDrivers({
+    onUnauthorized: handleUnauthorized,
+  });
+
   useEffect(() => {
-    void fetchDrivers();
-  }, [fetchDrivers]);
+    if (!selectedDriverId && drivers.length > 0) {
+      setSelectedDriverId(drivers[0].driverId);
+    }
+  }, [drivers, selectedDriverId]);
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -72,7 +56,6 @@ function DashboardPageContent() {
     router.replace('/login');
   }
 
-  const drivers = Object.values(driversMap);
   const selectedDriver = selectedDriverId
     ? driversMap[selectedDriverId] ?? null
     : null;
@@ -88,13 +71,17 @@ function DashboardPageContent() {
             Real-time chauffeur GPS monitoring
           </p>
         </div>
-        <button
-          type="button"
-          onClick={handleLogout}
-          className="rounded-lg border border-slate-300 bg-white px-3.5 py-1.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
-        >
-          Logout
-        </button>
+
+        <div className="flex items-center gap-3">
+          <ConnectionStatus />
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="rounded-lg border border-slate-300 bg-white px-3.5 py-1.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
+          >
+            Logout
+          </button>
+        </div>
       </header>
 
       {error && (
@@ -105,7 +92,7 @@ function DashboardPageContent() {
           <span>{error}</span>
           <button
             type="button"
-            onClick={() => void fetchDrivers()}
+            onClick={() => void refetch()}
             className="rounded border border-red-300 bg-white px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-100"
           >
             Retry
