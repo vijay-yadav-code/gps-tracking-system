@@ -1,3 +1,5 @@
+import { getIO } from './socket';
+
 export type DriverStatus = 'offline' | 'available' | 'on_trip';
 export type BookingStatus = 'pending' | 'assigned' | 'active' | 'completed';
 
@@ -23,7 +25,10 @@ export interface DriverStatusUpdateEvent {
   startedAt: string | null;
 }
 
-// Wired to Socket.IO in Commit #10; remains a safe no-op when Socket.IO is not initialized.
-export function emitDriverLocation(_payload: DriverLocationUpdateEvent): void {}
+export function emitDriverLocation(payload: DriverLocationUpdateEvent): void {
+  getIO()?.to('dispatchers').emit('driver:location:update', payload);
+}
 
-export function emitDriverStatus(_payload: DriverStatusUpdateEvent): void {}
+export function emitDriverStatus(payload: DriverStatusUpdateEvent): void {
+  getIO()?.to('dispatchers').emit('driver:status:update', payload);
+}
