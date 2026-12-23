@@ -6,8 +6,6 @@ A full-stack prototype for chauffeur fleet GPS tracking and live dispatch monito
 
 ## Demo
 
-> **Demo video:** _Short walkthrough video link to be added after recording._
-
 ### Dispatch Live Map
 ![Dispatch Live Map](docs/screenshots/dashboard.png)
 
