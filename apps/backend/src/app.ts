@@ -4,6 +4,8 @@ import { env } from './config/env';
 import { errorHandler, notFoundHandler } from './middlewares/errorHandler';
 import { requestLogger } from './middlewares/requestLogger';
 import authRoutes from './modules/auth/auth.routes';
+import bookingsRoutes from './modules/bookings/bookings.routes';
+import driversRoutes from './modules/drivers/drivers.routes';
 
 export function createApp() {
   const app = express();
@@ -22,6 +24,8 @@ export function createApp() {
   });
 
   app.use('/api/v1/auth', authRoutes);
+  app.use('/api/v1/drivers', driversRoutes);
+  app.use('/api/v1/bookings', bookingsRoutes);
 
   app.use(notFoundHandler);
   app.use(errorHandler);
