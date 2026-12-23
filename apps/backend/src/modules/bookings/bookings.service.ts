@@ -2,8 +2,7 @@ import { pool, withTransaction } from '../../db/pool';
 import { emitDriverStatus, type BookingStatus } from '../../realtime/events';
 import type { AuthUser } from '../../types/express';
 import { AppError } from '../../utils/AppError';
-
-const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+import { isUuid } from '../../utils/uuid';
 
 interface BookingListRow {
   id: string;
@@ -78,10 +77,10 @@ export async function startBooking(idOrCode: string, user: AuthUser) {
     throw new AppError(403, 'FORBIDDEN', 'Driver profile required');
   }
 
-  const isUuid = UUID_REGEX.test(idOrCode);
+  const uuidParam = isUuid(idOrCode);
 
   const updated = await withTransaction(async (client) => {
-    const lockQuery = isUuid
+    const lockQuery = uuidParam
       ? `SELECT id, booking_code, driver_id, status, started_at, completed_at, created_at
          FROM bookings WHERE id = $1::uuid FOR UPDATE`
       : `SELECT id, booking_code, driver_id, status, started_at, completed_at, created_at
@@ -165,10 +164,10 @@ export async function completeBooking(idOrCode: string, user: AuthUser) {
     throw new AppError(403, 'FORBIDDEN', 'Driver profile required');
   }
 
-  const isUuid = UUID_REGEX.test(idOrCode);
+  const uuidParam = isUuid(idOrCode);
 
   const { updated, nextAssigned } = await withTransaction(async (client) => {
-    const lockQuery = isUuid
+    const lockQuery = uuidParam
       ? `SELECT id, booking_code, driver_id, status, started_at, completed_at, created_at
          FROM bookings WHERE id = $1::uuid FOR UPDATE`
       : `SELECT id, booking_code, driver_id, status, started_at, completed_at, created_at

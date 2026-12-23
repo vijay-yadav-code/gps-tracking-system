@@ -39,3 +39,14 @@ export const ingestLocationSchema = z.object({
 });
 
 export type IngestLocationInput = z.infer<typeof ingestLocationSchema>;
+
+export const locationHistoryQuerySchema = z.object({
+  bookingId: z
+    .string()
+    .trim()
+    .optional()
+    .transform((v) => (v && v.length > 0 ? v : undefined)),
+  limit: z.coerce.number().int().min(1).max(5000).default(1000),
+});
+
+export type LocationHistoryQuery = z.infer<typeof locationHistoryQuerySchema>;

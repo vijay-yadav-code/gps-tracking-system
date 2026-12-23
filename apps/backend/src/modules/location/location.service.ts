@@ -1,8 +1,16 @@
 import { pool, withTransaction } from '../../db/pool';
-import { emitDriverLocation, type BookingStatus } from '../../realtime/events';
+import {
+  emitDriverLocation,
+  type BookingStatus,
+  type DriverStatus,
+} from '../../realtime/events';
 import type { AuthUser } from '../../types/express';
 import { AppError } from '../../utils/AppError';
-import type { IngestLocationInput } from './location.schema';
+import { isUuid } from '../../utils/uuid';
+import type {
+  IngestLocationInput,
+  LocationHistoryQuery,
+} from './location.schema';
 
 interface DriverLookupRow {
   id: string;
@@ -14,6 +22,45 @@ interface BookingLookupRow {
   booking_code: string;
   driver_id: string | null;
   status: BookingStatus;
+}
+
+interface LatestLocationRow {
+  driver_id: string;
+  driver_code: string;
+  booking_id: string | null;
+  booking_code: string | null;
+  latitude: number;
+  longitude: number;
+  accuracy: number | null;
+  heading: number | null;
+  speed: number | null;
+  recorded_at: Date | string;
+}
+
+interface HistoryPointRow {
+  latitude: number;
+  longitude: number;
+  accuracy: number | null;
+  heading: number | null;
+  speed: number | null;
+  recorded_at: Date | string;
+}
+
+interface LiveDriverRow {
+  driver_id: string;
+  driver_code: string;
+  name: string;
+  status: DriverStatus;
+  booking_id: string | null;
+  booking_code: string | null;
+  booking_status: BookingStatus | null;
+  started_at: Date | string | null;
+  latitude: number | null;
+  longitude: number | null;
+  accuracy: number | null;
+  heading: number | null;
+  speed: number | null;
+  recorded_at: Date | string | null;
 }
 
 export type IngestLocationResult =
@@ -33,6 +80,31 @@ export type IngestLocationResult =
         reason: 'duplicate';
       };
     };
+
+async function resolveDriverAndAuthorize(
+  driverIdOrCode: string,
+  user: AuthUser
+): Promise<DriverLookupRow> {
+  const query = isUuid(driverIdOrCode)
+    ? `SELECT id, driver_code FROM drivers WHERE id = $1::uuid LIMIT 1`
+    : `SELECT id, driver_code FROM drivers WHERE driver_code = $1 LIMIT 1`;
+
+  const res = await pool.query<DriverLookupRow>(query, [driverIdOrCode]);
+  const driver = res.rows[0];
+  if (!driver) {
+    throw new AppError(404, 'NOT_FOUND', `Driver '${driverIdOrCode}' not found`);
+  }
+
+  if (user.role === 'driver' && user.driverId !== driver.id) {
+    throw new AppError(
+      403,
+      'FORBIDDEN',
+      'Drivers can only view their own location data'
+    );
+  }
+
+  return driver;
+}
 
 export async function ingestLocation(
   input: IngestLocationInput,
@@ -173,5 +245,162 @@ export async function ingestLocation(
       id: Number(txResult.insertedRow.id),
       recordedAt: recordedAtIso,
     },
+  };
+}
+
+export async function getDriverLatestLocation(
+  driverIdOrCode: string,
+  user: AuthUser
+) {
+  const driver = await resolveDriverAndAuthorize(driverIdOrCode, user);
+
+  const res = await pool.query<LatestLocationRow>(
+    `SELECT
+       d.id AS driver_id,
+       d.driver_code,
+       l.booking_id,
+       b.booking_code,
+       l.latitude,
+       l.longitude,
+       l.accuracy,
+       l.heading,
+       l.speed,
+       l.recorded_at
+     FROM latest_driver_locations l
+     INNER JOIN drivers d ON d.id = l.driver_id
+     LEFT JOIN bookings b ON b.id = l.booking_id
+     WHERE l.driver_id = $1
+     LIMIT 1`,
+    [driver.id]
+  );
+
+  const row = res.rows[0];
+  if (!row) {
+    throw new AppError(404, 'NOT_FOUND', 'No recorded location found for driver');
+  }
+
+  return {
+    driverId: row.driver_id,
+    driverCode: row.driver_code,
+    bookingId: row.booking_id,
+    bookingCode: row.booking_code,
+    latitude: row.latitude,
+    longitude: row.longitude,
+    accuracy: row.accuracy,
+    heading: row.heading,
+    speed: row.speed,
+    recordedAt: new Date(row.recorded_at).toISOString(),
+  };
+}
+
+export async function getDriverLocationHistory(
+  driverIdOrCode: string,
+  query: LocationHistoryQuery,
+  user: AuthUser
+) {
+  const driver = await resolveDriverAndAuthorize(driverIdOrCode, user);
+
+  let resolvedBookingId: string | null = null;
+  if (query.bookingId) {
+    const bookingQuery = isUuid(query.bookingId)
+      ? `SELECT id FROM bookings WHERE id = $1::uuid LIMIT 1`
+      : `SELECT id FROM bookings WHERE booking_code = $1 LIMIT 1`;
+
+    const bookingRes = await pool.query<{ id: string }>(bookingQuery, [query.bookingId]);
+    const booking = bookingRes.rows[0];
+    if (!booking) {
+      throw new AppError(404, 'NOT_FOUND', `Booking '${query.bookingId}' not found`);
+    }
+    resolvedBookingId = booking.id;
+  }
+
+  const pointsRes = resolvedBookingId
+    ? await pool.query<HistoryPointRow>(
+        `SELECT latitude, longitude, accuracy, heading, speed, recorded_at
+         FROM (
+           SELECT latitude, longitude, accuracy, heading, speed, recorded_at
+           FROM driver_locations
+           WHERE driver_id = $1 AND booking_id = $2
+           ORDER BY recorded_at DESC
+           LIMIT $3
+         ) recent
+         ORDER BY recorded_at ASC`,
+        [driver.id, resolvedBookingId, query.limit]
+      )
+    : await pool.query<HistoryPointRow>(
+        `SELECT latitude, longitude, accuracy, heading, speed, recorded_at
+         FROM (
+           SELECT latitude, longitude, accuracy, heading, speed, recorded_at
+           FROM driver_locations
+           WHERE driver_id = $1
+           ORDER BY recorded_at DESC
+           LIMIT $2
+         ) recent
+         ORDER BY recorded_at ASC`,
+        [driver.id, query.limit]
+      );
+
+  return {
+    driverId: driver.id,
+    bookingId: resolvedBookingId,
+    points: pointsRes.rows.map((p) => ({
+      latitude: p.latitude,
+      longitude: p.longitude,
+      accuracy: p.accuracy,
+      heading: p.heading,
+      speed: p.speed,
+      recordedAt: new Date(p.recorded_at).toISOString(),
+    })),
+  };
+}
+
+export async function getLiveDrivers() {
+  const res = await pool.query<LiveDriverRow>(
+    `SELECT
+       d.id AS driver_id,
+       d.driver_code,
+       u.name,
+       d.status,
+       cb.id AS booking_id,
+       cb.booking_code,
+       cb.status AS booking_status,
+       cb.started_at,
+       l.latitude,
+       l.longitude,
+       l.accuracy,
+       l.heading,
+       l.speed,
+       l.recorded_at
+     FROM drivers d
+     INNER JOIN users u ON u.id = d.user_id
+     LEFT JOIN latest_driver_locations l ON l.driver_id = d.id
+     LEFT JOIN LATERAL (
+       SELECT b.id, b.booking_code, b.status, b.started_at
+       FROM bookings b
+       WHERE b.driver_id = d.id
+         AND b.status IN ('active', 'assigned')
+       ORDER BY (b.status = 'active') DESC, b.created_at ASC
+       LIMIT 1
+     ) cb ON true
+     ORDER BY d.driver_code ASC`
+  );
+
+  return {
+    drivers: res.rows.map((row) => ({
+      driverId: row.driver_id,
+      driverCode: row.driver_code,
+      name: row.name,
+      status: row.status,
+      bookingId: row.booking_id,
+      bookingCode: row.booking_code,
+      bookingStatus: row.booking_status,
+      startedAt: row.started_at ? new Date(row.started_at).toISOString() : null,
+      latitude: row.latitude,
+      longitude: row.longitude,
+      accuracy: row.accuracy,
+      heading: row.heading,
+      speed: row.speed,
+      recordedAt: row.recorded_at ? new Date(row.recorded_at).toISOString() : null,
+    })),
   };
 }
