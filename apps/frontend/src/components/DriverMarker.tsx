@@ -35,10 +35,19 @@ export default function DriverMarker({
     });
   }, [fillColor, selected, stale]);
 
+  const zIndexOffset = selected
+    ? 1000
+    : driver.status === 'on_trip'
+      ? 500
+      : driver.status === 'available'
+        ? 300
+        : 0;
+
   return (
     <Marker
       position={[driver.latitude, driver.longitude]}
       icon={icon}
+      zIndexOffset={zIndexOffset}
       eventHandlers={{
         click: () => onSelect(driver.driverId),
       }}
